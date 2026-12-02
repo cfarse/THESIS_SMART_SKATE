@@ -2,7 +2,7 @@
 venv
 ENV/
 env/
-__pycache/
+__pycache__/
 *.py[cod]
 *$py.class
 *.so
@@ -10,6 +10,7 @@ __pycache/
 *.egg-info/
 dist/
 build/
+.env
 
 data/raw/*
 !data/raw/.gitkeep
@@ -24,11 +25,14 @@ data/processed/*
 *.csv
 *.tsv
 *.log
+*.zip
+*.tar.gz
 
 firmware/.pio/ 
 firmware/.clangd/ 
 firmware/.gcc-flags.json 
 firmware/compile_commands.json
+firmware/.vscode/
 
 external/DWN/build/
 external/DWN/*.egg-info/

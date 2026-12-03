@@ -37,7 +37,7 @@ constexpr uint16_t FIFO_BUFFER_CAPACITY = 400;  //IMU samples every 5ms
 #define BLE_CHAR_IMU_DATA_UUID "19B10001-E8F2-537E-4F6C-D104768A1214"   //notify
 #define BLE_CHAR_COMMAND_UUID "19B10002-E8F2-537E-4F6C-D104768A1214"    //write
 
-constexpr uint8_t BLE_MAX_PAYLOAD_SIZE = 240;   //MTU size = 247 bytes
+constexpr uint8_t BLE_MAX_PAYLOAD_SIZE = 240;   //MTU max size = 247 bytes
 
 
 //battery monitoring (from xia datasheet)

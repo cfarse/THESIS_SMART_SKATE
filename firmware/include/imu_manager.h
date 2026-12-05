@@ -1,5 +1,5 @@
-#pragma once
-
+#ifndef IMU_MANAGER_H
+#define IMU_MANAGER_H
 
 #include <Arduino.h>
 #include "config.h"
@@ -12,20 +12,26 @@ struct IMUSample {
 };
 
 
-class IMUManager {
-    public:
-        IMUManager();
-
+namespace IMUManager {
         //initialization of IMU at 200 Hz
         bool init();
+
+        void enableInterrupts();
+
+        void disableInterrupts();
 
         //reading samples
         bool readSample(IMUSample &sample);
 
         //ISR
-        static volatile bool dataReady;
-        static void handleInterrupt();
+        void handleISR();
+        
+        bool isDataReady();
 
-    private:
-        bool configureSensor();
-};
+        void clearDataReadyFlag();
+
+        void prepareForSleep();        
+}
+
+
+#endif

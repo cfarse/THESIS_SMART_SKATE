@@ -1,56 +1,89 @@
 #include "imu_manager.h"
 #include <LSM6DS3.h>
+#include <Wire.h>
 
 
-static LSM6DS3 myIMU(I2C_MODE, 0x6A);   //from xiao datasheet
+#define PIN_IMU_PWR PIN_LSM6DS3_C_POWER
 
-volatile bool IMUManager::dataReady = false;
+static LSM6DS3 imuSensor(I2C_MODE, 0x6A);   //from xiao datasheet
 
-IMUManager::IMUManager() {}
+static volatile bool s_dataReadyFlag = false;
+static volatile bool s_interruptEnabled = false;
 
-void IMUManager::handleInterrupt() {
-    dataReady = true;
-}
+static void imu_isr_wrapper();
 
-bool IMUManager::init() {
-    if (myIMU.init() != 0) {
-        return false;
+
+namespace IMUManager {
+    bool init() {
+        pinMode(PIN_IMU_PWR, OUTPUT);
+        digitalWrite(PIN_IMU_PWR, HIGH);
+        delay(10);
+
+        pinMode(IMU_INTERRUPT_PIN, INPUT);
+
+        if (imuSensor.begin() != 0) {
+            return false;
+        }
+
+        return true;
     }
 
-    if (!configureSensor()) {
-        return false
+
+    void enableInterrupts() {
+        if (!s_interruptEnabled) {
+            s_dataReadyFlag = false;
+            attachInterrupt(digitalPinToInterrupt(IMU_INTERRUPT_PIN), imu_isr_wrapper, RISING);
+            s_interruptEnabled = true;
+        }
     }
 
-    pinMode(IMU_INTERRUPT_PIN, INPUT_PULLDOWN);
-    attachInterrupt(digitalPinToInterrupt(IMU_INTERRUPT_PIN), IMUManager::handleInterrupt, RISING);
 
-    return true;
+    void disableInterrupts() {
+        if (s_interruptEnabled) {
+            detachInterrupt(digitalPinToInterrupt(IMU_INTERRUPT_PIN))
+            s_dataReadyFlag = false;
+            s_interruptEnabled = false;
+        }
+    }
+
+
+    void handleISR() {
+        s_dataReadyFlag = true;
+    }
+
+
+    bool isDataReady() {
+        return s_dataReadyFlag;
+    }
+
+
+    void clearDataReadyFlag() {
+        s_dataReadyFlag = false;
+    }
+
+
+    bool readSample() {
+        sample.timestamp = millis();
+
+        sample.ax = imuSensor.readFloatAccelX();
+        sample.ay = imuSensor.readFloatAccelY();
+        sample.az = imuSensor.readFloatAccelZ();
+
+        sample.gx = imuSensor.readFloatGyroX();
+        sample.gy = imuSensor.readFloatGyroY();
+        sample.gz = imuSensor.readFloatGyroZ();
+
+        return true;
+    }
+
+
+    void prepareForSleep() {
+        disableInterrupts();
+        digitalWrite(PIN_IMU_PWR, LOW);
+    }
 }
 
-bool IMUManager::configureSensor() {
-    myIMU.settings.accelSampleRate = 208;
-    myIMU.settings.accelRange = IMU_ACCEL_RANGE;
 
-    myIMU.settings.accelLowPassFilterBW = 0;
-    myIMU.settings.accelBandWidth = 100;    //Nyquist freq: suppresses high-frequency deck vibration before sampling
-
-    myIMU.settings.gyroSampleRate = 208;
-    myIMU.settings.gyroRange = IMU_GYRO_RANGE;
-
-    return true;
-}
-
-bool IMUManager::readSample() {
-    sample.timestamp = millis();
-
-    sample.ax = myIMU.readFloatAccelX();
-    sample.ay = myIMU.readFloatAccelY();
-    sample.az = myIMU.readFloatAccelZ();
-
-    sample.gx = myIMU.readFloatGyroX();
-    sample.gy = myIMU.readFloatGyroY();
-    sample.gz = myIMU.readFloatGyroZ();
-
-    dataReady = false;
-    return true;
+static void imu_isr_wrapper() {
+    IMUManager::handleISR();
 }

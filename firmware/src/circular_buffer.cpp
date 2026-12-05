@@ -1,13 +1,13 @@
-#include "ring_buffer.h"
+#include "circular_buffer.h"
 
 
-RingBuffer::RingBuffer() : head(0), tail(0), count(0) {
+CircularBuffer::CircularBuffer() : head(0), tail(0), count(0) {
     //clearing buffer memory at initialization
     memset((void*)buffer, 0, sizeof(buffer));
 }
 
 
-bool RingBuffer::push(const IMUSample &sample) {
+bool CircularBuffer::push(const IMUSample &sample) {
     noInterrupts();
 
     if (count >= FIFO_BUFFER_CAPACITY) {
@@ -24,7 +24,7 @@ bool RingBuffer::push(const IMUSample &sample) {
 }
 
 
-bool RingBuffer::pop(IMUSample &sample) {
+bool CircularBuffer::pop(IMUSample &sample) {
     noInterrupts();
 
     if (count == 0) {
@@ -41,7 +41,7 @@ bool RingBuffer::pop(IMUSample &sample) {
 }
 
 
-uint16_t RingBuffer::size() {
+uint16_t CircularBuffer::size() {
     noInterrupts();
     uint16_t curr_count = count;
     interrupts();
@@ -49,17 +49,17 @@ uint16_t RingBuffer::size() {
 }
 
 
-bool RingBuffer::isFull() {
+bool CircularBuffer::isFull() {
     return size() >= FIFO_BUFFER_CAPACITY;
 }
 
 
-bool RingBuffer::isEmpty() {
+bool CircularBuffer::isEmpty() {
     return size() == 0;
 }
 
 
-void RingBuffer::clear() {
+void CircularBuffer::clear() {
     noInterrupts(); 
     head = 0;
     tail = 0;

@@ -6,9 +6,9 @@
 #include <Arduino.h>
 
 
-class RingBuffer {
+class CircularBuffer {
     public:
-        RingBuffer();
+        CircularBuffer();
         bool push(const IMUSample &sample);
         bool pop(IMUSample &sample);
         uint16_t size();

@@ -3,7 +3,7 @@
 #include <Arduino.h>
 
 
-#define DEVICE_NAME "SmartSkate_IMU"
+#define DEVICE_NAME "SmartSkate_IMU"    //to recognize the hardware during Bluetooth connection
 #define FIRMWARE_VERSION "1.0.0"
 #define SERIAL_BAUD_RATE 115200
 
@@ -34,8 +34,8 @@ constexpr uint16_t FIFO_BUFFER_CAPACITY = 400;  //IMU samples every 5ms
 
 //BLE parameters (hopefully)
 #define BLE_SERVICE_UUID "19B10000-E8F2-537E-4F6C-D104768A1214"
-#define BLE_CHAR_IMU_DATA_UUID "19B10001-E8F2-537E-4F6C-D104768A1214"   //notify
-#define BLE_CHAR_COMMAND_UUID "19B10002-E8F2-537E-4F6C-D104768A1214"    //write
+#define BLE_CHAR_IMU_DATA_UUID "19B10001-E8F2-537E-4F6C-D104768A1214"   //notify (without requiring host polling)
+#define BLE_CHAR_COMMAND_UUID "19B10002-E8F2-537E-4F6C-D104768A1214"    //write (to receive directives from host)
 
 constexpr uint8_t BLE_MAX_PAYLOAD_SIZE = 240;   //MTU max size = 247 bytes
 

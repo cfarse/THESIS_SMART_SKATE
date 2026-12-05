@@ -1,4 +1,5 @@
-#pragma once
+#ifndef CIRCULAR_BUFFER_H
+#define CIRCULAR_BUFFER_H
 
 
 #include "config.h"
@@ -6,19 +7,24 @@
 #include <Arduino.h>
 
 
-class CircularBuffer {
-    public:
-        CircularBuffer();
-        bool push(const IMUSample &sample);
-        bool pop(IMUSample &sample);
-        uint16_t size();
-        bool isFull();
-        bool isEmpty();
-        void clear();
+namespace CircularBuffer {
+    bool init();
 
-    private:
-        IMUSample buffer[FIFO_BUFFER_CAPACITY];
-        volatile uint16_t head;
-        volatile uint16_t tail;
-        volatile uint16_t count;
-};
+    bool push(const IMUSample &sample);
+
+    bool pop(IMUSample &sample);
+
+    size_t popBatch(IMUSample* dest, size_t maxSamples);
+
+    size_t available();
+
+    bool isThresholdReached(size_t threshold);
+
+    bool isFull();
+
+    bool isEmpty();
+
+    void clear();
+}
+
+#endif

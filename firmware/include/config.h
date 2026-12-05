@@ -27,7 +27,7 @@ constexpr float WINDOW_OVERLAP_PERCENTAGE = 5.0f;   // 50%
 constexpr uint16_t SAMPLE_PER_WINDOW = (uint16_t)(IMU_SAMPLE_RATE * WINDOW_DURATION);   // 200 samples
 
 
-constexpr uint16_t FIFO_BUFFER_CAPACITY = 400;  //IMU samples every 5ms
+constexpr uint16_t FIFO_BUFFER_CAPACITY = 256;  //IMU samples every 5ms
                                                 //BLE transmits every 15-30ms
                                                 //margin of 2 sec per trick
 

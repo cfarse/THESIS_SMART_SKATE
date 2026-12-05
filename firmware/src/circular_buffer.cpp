@@ -1,68 +1,90 @@
 #include "circular_buffer.h"
 
 
-CircularBuffer::CircularBuffer() : head(0), tail(0), count(0) {
-    //clearing buffer memory at initialization
-    memset((void*)buffer, 0, sizeof(buffer));
-}
+static IMUSample s_buffer[FIFO_BUFFER_CAPACITY];
+
+static volatile size_t s_head = 0;
+static volatile size_t s_tail = 0;
+
+static const size_t BUFFER_MASK = FIFO_BUFFER_CAPACITY - 1;
 
 
-bool CircularBuffer::push(const IMUSample &sample) {
-    noInterrupts();
-
-    if (count >= FIFO_BUFFER_CAPACITY) {
-        interrupts();
-        return false;
+namespace CircularBuffer {
+    bool init() {
+        clear();
+        return true;
     }
 
-    buffer[head] = sample;
-    head = (head + 1) % FIFO_BUFFER_CAPACITY;
-    count++;
 
-    interrupts();
-    return true;
-}
+    bool push(const IMUSample &sample) {
+        size_t currentHead = s_head;
+        size_t nextHead = (currentHead + 1) & BUFFER_MASK;
 
+        if (nextHead == s_tail) {
+            return false;
+        }
 
-bool CircularBuffer::pop(IMUSample &sample) {
-    noInterrupts();
+        s_buffer[currentHead] = sample;
+        s_head = nextHead;
 
-    if (count == 0) {
-        interrupts();
-        return false;
+        return true;
     }
 
-    sample = buffer[tail];
-    tail = (tail + 1) % FIFO_BUFFER_CAPACITY;
-    count--;
 
-    interrupts();
-    return true;
-}
+    bool pop(IMUSample &sample) {
+        if (isEmpty()) {
+            return false;
+        }
 
+        size_t currentTail = s_tail;
 
-uint16_t CircularBuffer::size() {
-    noInterrupts();
-    uint16_t curr_count = count;
-    interrupts();
-    return curr_count;
-}
+        sample = s_buffer[currentTail];
+        tail = (currentTail + 1) & BUFFER_MASK;
+        
+        return true;
+    }
 
 
-bool CircularBuffer::isFull() {
-    return size() >= FIFO_BUFFER_CAPACITY;
-}
+    size_t popBatch(IMUSample* dest, size_t maxSamples) {
+        size_t count = 0;
+        while(count < maxSamples && !isEmpty()) {
+            pop(dest[count]);
+            count++;
+        }
+
+        return count;
+    }
 
 
-bool CircularBuffer::isEmpty() {
-    return size() == 0;
-}
+    size_t available() {
+        size_t head = s_head;
+        size_t tail = s_tail;
+
+        if (head >= tail) {
+            return head - tail;        
+        }
+
+        return FIFO_BUFFER_CAPACITY - (tail - head);
+    }
 
 
-void CircularBuffer::clear() {
-    noInterrupts(); 
-    head = 0;
-    tail = 0;
-    count = 0;
-    interrupts();
+    bool isThresholdReached(size_t threshold) {
+        return available() >= threshold;
+    }
+
+
+    bool isFull() {
+        return ((s_head + 1) & BUFFER_MASK) == s_tail;
+    }
+
+
+    bool isEmpty() {
+        return s_head == s_tail;
+    }
+
+
+    void clear() {
+        s_head = 0;
+        s_tail = 0;
+    }
 }

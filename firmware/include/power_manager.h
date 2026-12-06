@@ -1,21 +1,29 @@
-#pragma once
+#ifndef POWER_MANAGER_H
+#define POWER_MANAGER_H
 
 
 #include "config.h"
 #include <Arduino.h>
 
 
-class PowerManager {
-    public:
-        PowerManager();
+#define INACTIVITY_TIMEOUT 60000    //60s
 
-        void init();
 
-        float getBatteryVoltage();
+namespace PowerManager {
+    bool init();
 
-        uint8_t getBatteryCapacity();   //0% -- 100%
+    void resetInactivityTimer();
 
-        bool isBatteryCritical();   //true = battery under 3.3V (unsafe)
+    bool checkInactivityTimeout();
 
-        void enterSleepMode();
-};
+    float getBatteryVoltage();
+
+    uint8_t getBatteryCapacity();   //0% -- 100%
+
+    void enterSystemOff();
+
+    void handleSystemFault();
+}
+
+
+#endif

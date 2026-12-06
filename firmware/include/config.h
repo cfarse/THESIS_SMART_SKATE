@@ -4,7 +4,7 @@
 
 
 #define DEVICE_NAME "SmartSkate_IMU"    //to recognize the hardware during Bluetooth connection
-#define FIRMWARE_VERSION "1.0.3"
+#define FIRMWARE_VERSION "1.0.4"
 #define SERIAL_BAUD_RATE 115200
 
 
@@ -45,3 +45,5 @@ constexpr uint8_t BLE_MAX_PAYLOAD_SIZE = BLE_SAMPLES_PER_PACKET * sizeof(IMUSamp
 constexpr uint8_t PIN_READ_BAT_EN = P0_14;
 constexpr uint8_t PIN_READ_BAT_ADC = P0_31;
 constexpr float BAT_MIN_VOLTAGE = 3.3f;
+
+constexpr uint8_t PIN_RED_LED = LED_RED;

@@ -1,55 +1,86 @@
 #include "power_manager.h"
+#include <nrf.h>
 
 
-PowerManager::PowerManager();
+static uint32_t s_lastActivityTime = 0;
 
 
-void PowerManager::init() {
-    pinMode(PIN_READ_BAT_EN, OUTPUT);
-    digitalWrite(PIN_READ_BAT_EN, HIGH);    //low charging
+namespace PowerManager {
+    bool init() {
+        pinMode(PIN_RED_LED, OUTPUT);
+        digitalWrite(PIN_RED_LED, HIGH);    //red LED off
 
-    analogReadResolution(12);   //12 bit ADC resolution
-}
+        pinMode(PIN_READ_BAT_EN, OUTPUT);
+        digitalWrite(PIN_READ_BAT_EN, HIGH);    //low charging
 
+        resetInactivityTimer();
 
-float PowerManager::getBatteryVoltage() {
-    digitalWrite(PIN_READ_BAT_EN, LOW);
-    delayMicroseconds(20);
-
-    uint32_t rawADC = analogRead(PIN_READ_BAT_ADC);
-
-    digitalWrite(PIN_READ_BAT_EN, HIGH);
-
-    //converting from rawADC to battery voltage
-    //ADC ref voltage = 3.6V        12-bit resolution = 4095 steps      MPU's resistor divider ratio = 2.0
-    float pinVoltage = (rawADC * 3.6f) / 4095.0f;
-    float batteryVoltage = pinVoltage * 2.0f;
-
-    return batteryVoltage;
-}
+        return true;
+    }
 
 
-uint8_t PowerManager::getBatteryCapacity() {
-    float voltage = getBatteryVoltage();
-
-    if (voltage >= 4.2f) return 100;
-    if (voltage <= 3.3f) return 0;
-
-    float percentage = ((voltage - 3.3f) / (4.2f - 3.3f)) * 100.0f;
-
-    return (uint8_t) percentage;
-}
+    void resetInactivityTimer() {
+        s_lastActivityTime = millis();
+    }
 
 
-bool PowerManager::isBatteryCritical() {
-    return getBatteryVoltage() <= BAT_MIN_VOLTAGE;
-}
+    bool checkInactivityTimeout() {
+        return (millis() - s_lastActivityTime) >= INACTIVITY_TIMEOUT;
+    }
 
 
-void PowerManager::enterSleepMode() {
-    Serial.end();   //turn off MPU's USB and peripherals
+    float getBatteryVoltage() {
+        digitalWrite(PIN_READ_BAT_EN, LOW);
+        delay(1);
 
-    #if defined(NRF52_SERIES) || defined(ARDUINO_ARCH_NRF52)
+        analogReadResolution(12);   //12-bit ADC value
+
+        uint32_t rawADC = analogRead(PIN_READ_BAT_ADC);
+
+        digitalWrite(PIN_READ_BAT_EN, HIGH);
+
+        //converting from rawADC to battery voltage
+        //ADC ref voltage = 3.6V        12-bit resolution = 4095 steps      MPU's resistor divider ratio = 2.0
+        float pinVoltage = (rawADC * 3.6f) / 4095.0f;
+        float batteryVoltage = pinVoltage * 2.0f;
+
+        return batteryVoltage;
+    }
+
+
+    uint8_t getBatteryCapacity() {
+        float voltage = getBatteryVoltage();
+
+        if (voltage >= 4.2f) return 100;
+        if (voltage <= 3.3f) return 0;
+
+        float percentage = ((voltage - 3.3f) / (4.2f - 3.3f)) * 100.0f;
+
+        return (uint8_t) percentage;
+    }
+
+
+    void enterSystemOff() {
+        digitalWrite(PIN_RED_LED, HIGH);
+
+        nrf_gpio_cfg_sense_input(
+            IMU_INTERRUPT_PIN,
+            NRF_GPIO_PIN_PULLDOWN,
+            NRF_GPIO_SENSE_HIGH
+        );
+
         NRF_POWER->SYSTEMOFF = 1;
-    #endif
+
+        while(1);
+    }
+
+
+    void handleSystemFault() {
+        while(1) {
+            digitalWrite(PIN_RED_LED, LOW);
+            delay(100);
+            digitalWrite(PIN_RED_LED, HIGH);
+            delay(100);
+        }
+    }
 }

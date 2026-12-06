@@ -4,7 +4,7 @@
 
 
 #define DEVICE_NAME "SmartSkate_IMU"    //to recognize the hardware during Bluetooth connection
-#define FIRMWARE_VERSION "1.0.1"
+#define FIRMWARE_VERSION "1.0.3"
 #define SERIAL_BAUD_RATE 115200
 
 
@@ -37,7 +37,8 @@ constexpr uint16_t FIFO_BUFFER_CAPACITY = 256;  //IMU samples every 5ms
 #define BLE_CHAR_IMU_DATA_UUID "19B10001-E8F2-537E-4F6C-D104768A1214"   //notify (without requiring host polling)
 #define BLE_CHAR_COMMAND_UUID "19B10002-E8F2-537E-4F6C-D104768A1214"    //write (to receive directives from host)
 
-constexpr uint8_t BLE_MAX_PAYLOAD_SIZE = 240;   //MTU max size = 247 bytes
+constexpr uint8_t BLE_SAMPLES_PER_PACKET = 7;
+constexpr uint8_t BLE_MAX_PAYLOAD_SIZE = BLE_SAMPLES_PER_PACKET * sizeof(IMUSample);   //MTU max size = 247 bytes
 
 
 //battery monitoring (from xia datasheet)

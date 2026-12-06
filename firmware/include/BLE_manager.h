@@ -1,4 +1,5 @@
-#pragma once
+#ifndef BLE_MANAGER_H
+#define BLE_MANAGER_H
 
 
 #include "config.h"
@@ -7,24 +8,22 @@
 #include <ArduinoBLE.h>
 
 
-class BLEManager {
-    public:
-        BLEManager();
+namespace BLEManager {
+    bool init();
 
-        bool init();
+    void poll();    //manages BLE events & connection status
 
-        void poll();    //manages BLE events & connection status
+    bool isConnected();
 
-        bool isConnected();
+    bool isStreamingRequested();
 
-        bool streamIMUData(CircularBuffer &CircularBuffer); //pops samples from buffer and sends notification
+    bool flushBufferToGATT();
 
-        bool readCommand(uint8_t &commandByte); //checks for incoming commands from host
+    void startAdvertising();
     
-    private:
-        BLEService imuService;
-        BLECharacteristic imuDataChar;
-        BLEByteCharacteristic commandChar;
+    void stopAdvertising();
 
-        bool connectedState;
-};
+    void disconnect();
+}
+
+#endif

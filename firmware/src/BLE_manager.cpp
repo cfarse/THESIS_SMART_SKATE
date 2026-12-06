@@ -1,85 +1,114 @@
 #include "BLE_manager.h"
 
-BLEManager::BLEManager() :  imuService(BLE_SERVICE_UUID),
-                            imuDataChar(BLE_CHAR_IMU_DATA_UUID, BLERead | BLENotify, BLE_MAX_PAYLOAD_SIZE),
-                            commandChar(BLE_CHAR_COMMAND_UUID, BLERead | BLEWrite),
-                            connectedState(false) {}
+
+static BLEService imuService(BLE_SERVICE_UUID);
+
+static BLECharacteristic dataCharacteristic(
+    BLE_CHAR_IMU_DATA_UUID,
+    BLERead | BLENotify,
+    BLE_MAX_PAYLOAD_SIZE,
+    true
+);
+
+static BLEByteCharacteristic controlCharacteristic(
+    BLE_CHAR_COMMAND_UUID,
+    BLERead | BLEWrite
+);
+
+static bool s_isStreaming = false;
+static uint8_t s_packetBuffer[BLE_MAX_PAYLOAD_SIZE];
 
 
-bool BLEManager::init() {
-    if (!BLE.init()) {
-        return false;
-    }
-    
-    BLE.setLocalName(DEVICE_NAME);
-    BLE.setAdvertisedService(imuService);
-
-    imuService.addCharacteristic(imuDataChar);
-    imuService.addCharacteristic(commandChar);
-
-    BLE.addService(imuService);
-    BLE.advertise();
-
-    return true;
-}
-
-
-void BLEManager::poll() {
-    BLE.poll();
-
-    //updating flags
-    BLEDevice central = BLE.central();
-    connectedState = (central && central.connected());
-}
-
-
-bool BLEManager::isConnected() {
-    return connectedState;
-}
-
-
-//serializes buffer samples into contigous binary payloads
-//and transmits BLE notifications to host
-bool BLEManager::streamIMUData(CircularBuffer &CircularBuffer) {
-    if (!connectedState) {
-        return false;
-    }
-
-    const uint16_t sampleSize = sizeof(IMUSample);  //28 bytes per sample
-    const uint8_t maxSamplePerPacket = BLE_MAX_PAYLOAD_SIZE / sampleSize;   //240 / 28 = 8 samples
-
-    if (circular_buffer.isEmpty()) {
-        return false;
-    }
-
-    uint16_t availableSamples = circular_buffer.size();
-    uint8_t sampleToPack = (availableSamples >= maxSamplePerPacket) ? maxSamplePerPacket : (uint8_t)availableSamples;
-
-    uint8_t payload[BLE_MAX_PAYLOAD_SIZE];
-    uint16_t offset = 0;
-
-    //pop samples from buffer
-    for (uint8_t i = 0; i < sampleToPack; i++) {
-        IMUSample sample;
-        if (circular_buffer.pop(sample)) {
-            memcpy(&payload[offset], &sample, sampleSize);
-            offset += sampleSize;
+namespace BLEManager {
+    bool init() {
+        if (!BLE.begin()) {
+            return false;
         }
-    }
+        
+        BLE.setLocalName(DEVICE_NAME);
+        BLE.setDeviceName(DEVICE_NAME);
+        BLE.setAdvertisedService(imuService);
 
-    if (offset > 0) {
-        return imuDataChar.writeValue(payload, offset);
-    }
+        imuService.addCharacteristic(dataCharacteristic);
+        imuService.addCharacteristic(controlCharacteristic);
 
-    return false;
-}
+        BLE.addService(imuService);
 
+        controlCharacteristic.writeValue((uint8_t)0x00);
+        BLE.advertise();
 
-bool BLEManager::readCommand(uint8_t &commandByte) {
-    if (commandChar.written()) {
-        commandByte = commandChar.value();
         return true;
     }
 
-    return false;
+
+    void poll() {
+        BLE.poll();
+
+        if (controlCharacteristic.written()) {
+            uint8_t cmd = controlCharacteristic.value();
+            if (cmd == 0x01) {
+                s_isStreaming = true;
+            } else if (cmd == 0x00) {
+                s_isStreaming = false;
+            }
+        }
+    }
+
+
+    bool isConnected() {
+        BLEDevice central = BLE.central();
+        return central && central.connected();
+    }
+
+
+    bool isStreamingRequested() {
+        return isConnected() && s_isStreaming;
+    }
+
+
+    bool flushBufferToGATT() {
+        if (!isStreamingRequested()) {
+            return false;
+        }
+
+        if (!CircularBuffer::isThresholdReached(BLE_SAMPLES_PER_PACKET)) {
+            return false;
+        }
+
+        IMUSample samples[BLE_SAMPLES_PER_PACKET];
+        size_t poppedCount = CircularBuffer::popBatch(samples, BLE_SAMPLES_PER_PACKET);
+
+        if (poppedCount == 0) {
+            return false;
+        }
+
+        memcpy(s_packetBuffer, samples, poppedCount * sizeof(IMUSample));   //pack raw samples structs into binary payload buffer
+
+        bool success = dataCharacteristic.writeValue(s_packetBuffer, poppedCount * sizeof(IMUSample));
+
+        return success; 
+    }
+
+
+    void startAdvertising() {
+        if (!BLE.advertising()) {
+            BLE.advertise();
+        }
+    }
+
+
+    void stopAdvertising() {
+        if (BLE.advertising()) {
+            BLE.stopAdvertise();
+        }
+    }
+
+
+    void disconnect() {
+        BLEDevice central = BLE.central();
+        if (central && central.connected()) {
+            central.disconnect();
+        }
+        s_isStreaming = false;
+    }
 }

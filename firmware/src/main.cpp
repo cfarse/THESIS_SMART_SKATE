@@ -1,44 +1,84 @@
 #include <Arduino.h>
-#include <LSM6DS3.h>
-#include <Wire.h>
+#include "imu_manager.h"
+#include "circular_buffer.h"
+#include "BLE_manager.h"
+#include "power_manager.h"
 
-LSM6DS3 myIMU(I2C_MODE, 0x6A);
 
-#define PIN_CHARGE_SPEED P0_13  //HIGH = low charging (50mA), LOW = high charging (100mA)
-#define PIN_READ_BAT_EN P0_14   //enables battery voltage divider
-#define PIN_READ_BAT_ADC P0_31  //analog input for battery voltage (WATCH OUT IF THE PIN IS THE CORRECT ONE)
+enum class State {
+    INIT,
+    IDLE,
+    RECORDING,
+    STREAMING,
+    LOW_POWER,
+    ERROR_STATE
+};
+
+static State currentState = State::INIT;
+
 
 void setup() {
     Serial.begin(115200);
 
-    pinMode(LED_RED, OUTPUT);
-    digitalWrite(LED_RED, HIGH);    //red LED turned off
+    bool success = PowerManager::init() && BLEManager::init() && CircularBuffer::init() && IMUManager::init();
 
-    pinMode(PIN_CHARGE_SPEED, OUTPUT);
-    digitalWrite(PIN_CHARGE_SPEED, LOW);    //100mA charging
-
-    pinMode(PIN_READ_BAT_EN, OUTPUT);
-    digitalWrite(PIN_READ_BAT_EN, HIGH);    //disabled (saving power)
-
-    if (myIMU.begin() != 0) {
-        while (1) {
-            digitalWrite(LED_RED, !digitalRead(LED_RED));   //rapid blink for errors
-            delay(100);
-        }
-    }
-
-    digitalWrite(LED_RED, LOW);     //permanent red = hardware initialized
+    currentState = success ? State::IDLE : State::ERROR_STATE;
 }
 
 void loop() {
-    Serial.print("X: ");
-    Serial.print(myIMU.readFloatAccelX(), 4);
-    Serial.print(" | Y: ");
-    Serial.print(myIMU.readFloatAccelY(), 4);
-    Serial.print(" | Z: ");
-    Serial.print(myIMU.readFloatAccelZ(), 4);
+    BLEManager::poll();
 
-    Serial.println('\n');
+    switch(currentState) {
+        case State::IDLE :
+            if (BLEManager::isStreamingRequested()) {
+                IMUManager::enableInterrupts();
+                PowerManager::resetInactivityTimer();
+                currentState = State::RECORDING;
+            } else if (PowerManager::checkInactivityTimeout()) {
+                currentState = State::LOW_POWER;
+            }
+            break;
+        
+        
+        case State::RECORDING :
+            PowerManager::resetInactivityTimer();
 
-    delay(1000);
+            if (CircularBuffer::isThresholdReached(BLE_SAMPLES_PER_PACKET)) {
+                currentState = State::STREAMING;
+            } else if (!BLEManager::isConnected()) {
+                IMUManager::disableInterrupts();
+                currentState = State::IDLE;
+            }
+            break;
+
+
+        case State::STREAMING :
+            PowerManager::resetInactivityTimer();
+
+            if (BLEManager::flushBufferToGATT()) {
+                if (!CircularBuffer::isThresholdReached(BLE_SAMPLES_PER_PACKET)) {
+                    currentState = State::RECORDING;
+                }
+            } else if (!BLEManager::isConnected()) {
+                IMUManager::disableInterrupts();
+                currentState = State::IDLE;
+            }
+            break;
+
+
+        case State::LOW_POWER :
+            IMUManager::prepareForSleep();
+            BLEManager::stopAdvertising();
+            PowerManager::enterSystemOff();
+            break;
+
+
+        case State::ERROR_STATE :
+            PowerManager::handleSystemFault();
+            break;
+
+
+        case State::INIT :
+            break;
+    }
 }

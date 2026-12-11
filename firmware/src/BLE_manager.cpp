@@ -24,6 +24,8 @@ namespace BLEManager {
         if (!BLE.begin()) {
             return false;
         }
+
+        BLE.setMTU(247);
         
         BLE.setLocalName(DEVICE_NAME);
         BLE.setDeviceName(DEVICE_NAME);

@@ -1,10 +1,11 @@
 #include "circular_buffer.h"
+#include <atomic>
 
 
 static IMUSample s_buffer[FIFO_BUFFER_CAPACITY];
 
-static volatile size_t s_head = 0;
-static volatile size_t s_tail = 0;
+static std::atomic<size_t> s_head{0};
+static std::atomic<size_t> s_tail{0};
 
 static const size_t BUFFER_MASK = FIFO_BUFFER_CAPACITY - 1;
 
@@ -17,15 +18,15 @@ namespace CircularBuffer {
 
 
     bool push(const IMUSample &sample) {
-        size_t currentHead = s_head;
+        size_t currentHead = s_head.load(std::memory_order_relaxed);
         size_t nextHead = (currentHead + 1) & BUFFER_MASK;
 
-        if (nextHead == s_tail) {
+        if (nextHead == s_tail.load(std::memory_order_acquire)) {
             return false;
         }
 
         s_buffer[currentHead] = sample;
-        s_head = nextHead;
+        s_head.store(nextHead, std::memory_order_release);
 
         return true;
     }
@@ -36,10 +37,12 @@ namespace CircularBuffer {
             return false;
         }
 
-        size_t currentTail = s_tail;
+        size_t currentTail = s_tail.load(std::memory_order_relaxed);
 
         sample = s_buffer[currentTail];
-        tail = (currentTail + 1) & BUFFER_MASK;
+        size_t nextTail = (currentTail + 1) & BUFFER_MASK;
+
+        s_tail.store(nextTail, std::memory_order_release);
         
         return true;
     }
@@ -57,8 +60,8 @@ namespace CircularBuffer {
 
 
     size_t available() {
-        size_t head = s_head;
-        size_t tail = s_tail;
+        size_t head = s_head.load(std::memory_order_acquire);
+        size_t tail = s_tail.load(std::memory_order_acquire);
 
         if (head >= tail) {
             return head - tail;        
@@ -74,17 +77,19 @@ namespace CircularBuffer {
 
 
     bool isFull() {
-        return ((s_head + 1) & BUFFER_MASK) == s_tail;
+        size_t head = s_head.load(std::memory_order_relaxed);
+        size_t tail = s_tail.load(std::memory_order_acquire);
+        return ((head + 1) & BUFFER_MASK) == tail;
     }
 
 
     bool isEmpty() {
-        return s_head == s_tail;
+        return s_head.load(std::memory_order_acquire) == s_tail.load(std::memory_order_relaxed);
     }
 
 
     void clear() {
-        s_head = 0;
-        s_tail = 0;
+        s_head.store(0, std::memory_order_seq_cst);
+        s_tail.store(0, std::memory_order_seq_cst);
     }
 }

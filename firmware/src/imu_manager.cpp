@@ -25,6 +25,9 @@ namespace IMUManager {
             return false;
         }
 
+        imuSensor.writeRegister(LSM6DS3_ACC_GYRO_CTRL1_XL, 0x84);   // 200 Hz, +-16g
+        imuSensor.writeRegister(LSM6DS3_ACC_GYRO_CTRL2_G, 0x8C);    // 200 Hz, +-2000°/s
+
         return true;
     }
 

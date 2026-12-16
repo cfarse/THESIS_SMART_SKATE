@@ -66,7 +66,7 @@ namespace PowerManager {
         nrf_gpio_cfg_sense_input(
             IMU_INTERRUPT_PIN,
             NRF_GPIO_PIN_PULLDOWN,
-            NRF_GPIO_SENSE_HIGH
+            NRF_GPIO_PIN_SENSE_HIGH
         );
 
         NRF_POWER->SYSTEMOFF = 1;
@@ -82,5 +82,10 @@ namespace PowerManager {
             digitalWrite(PIN_RED_LED, HIGH);
             delay(100);
         }
+    }
+
+
+    bool isBatteryCritical() {
+        return getBatteryVoltage() <= BAT_MIN_VOLTAGE;
     }
 }

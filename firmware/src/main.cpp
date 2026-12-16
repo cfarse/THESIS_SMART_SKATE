@@ -1,3 +1,5 @@
+#ifndef UNIT_TEST
+
 #include <Arduino.h>
 #include "imu_manager.h"
 #include "circular_buffer.h"
@@ -82,3 +84,5 @@ void loop() {
             break;
     }
 }
+
+#endif

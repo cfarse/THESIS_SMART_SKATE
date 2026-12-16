@@ -3,7 +3,7 @@
 #include <Wire.h>
 
 
-#define PIN_IMU_PWR PIN_LSM6DS3_C_POWER
+#define PIN_IMU_PWR PIN_LSM6DS3TR_C_POWER
 
 static LSM6DS3 imuSensor(I2C_MODE, 0x6A);   //from xiao datasheet
 
@@ -43,7 +43,7 @@ namespace IMUManager {
 
     void disableInterrupts() {
         if (s_interruptEnabled) {
-            detachInterrupt(digitalPinToInterrupt(IMU_INTERRUPT_PIN))
+            detachInterrupt(digitalPinToInterrupt(IMU_INTERRUPT_PIN));
             s_dataReadyFlag = false;
             s_interruptEnabled = false;
         }
@@ -65,7 +65,7 @@ namespace IMUManager {
     }
 
 
-    bool readSample() {
+    bool readSample(IMUSample &sample) {
         sample.timestamp = millis();
 
         sample.ax = imuSensor.readFloatAccelX();

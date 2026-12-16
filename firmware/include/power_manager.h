@@ -23,6 +23,8 @@ namespace PowerManager {
     void enterSystemOff();
 
     void handleSystemFault();
+
+    bool isBatteryCritical();
 }
 
 

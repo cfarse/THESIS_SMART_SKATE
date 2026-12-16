@@ -1,24 +1,48 @@
-#pragma once        //prevent re-definitions
+#ifndef CONFIG_H
+#define CONFIG_H
 
-#include <Arduino.h>
+
+#ifdef ARDUINO 
+    #include <Arduino.h>
+    
+    //hardware interrupt pin
+    constexpr uint8_t IMU_INTERRUPT_PIN = P0_11;
+
+    //battery monitoring (from xiao datasheet)
+    constexpr uint8_t PIN_READ_BAT_EN = P0_14;
+    constexpr uint8_t PIN_READ_BAT_ADC = P0_31;
+
+    constexpr uint8_t PIN_RED_LED = LED_RED;
+#else
+    #include <cstdint>
+    #include <cstddef>
+
+    constexpr uint8_t IMU_INTERRUPT_PIN = 11;
+    constexpr uint8_t PIN_READ_BAT_EN = 14;
+    constexpr uint8_t PIN_READ_BAT_ADC = 31;
+
+    constexpr uint8_t PIN_RED_LED = 1;
+#endif
 
 
 #define DEVICE_NAME "SmartSkate_IMU"    //to recognize the hardware during Bluetooth connection
-#define FIRMWARE_VERSION "1.1.0"
+#define FIRMWARE_VERSION "1.2.1"
 #define SERIAL_BAUD_RATE 115200
 
 
 constexpr uint16_t IMU_SAMPLE_RATE = 200;   //matching DWN's paper
 constexpr uint16_t IMU_SAMPLE_PERIOD = 1000000 / IMU_SAMPLE_RATE;   //5ms
 
+struct IMUSample {
+    uint32_t timestamp;
+    float ax, ay, az;
+    float gx, gy, gz;
+};
+
 
 //IMU parameters (from xiao datasheet)
 #define IMU_ACCEL_RANGE 16  // +-16G
 #define IMU_GYRO_RANGE 2000 // +-2000°/s
-
-
-//hardware interrupt pin
-constexpr uint8_t IMU_INTERRUPT_PIN = P0_11;
 
 
 //feature extraction parameters ("IMU-based Trick Classification in Skateboarding" paper)
@@ -27,9 +51,10 @@ constexpr float WINDOW_OVERLAP_PERCENTAGE = 5.0f;   // 50%
 constexpr uint16_t SAMPLE_PER_WINDOW = (uint16_t)(IMU_SAMPLE_RATE * WINDOW_DURATION);   // 200 samples
 
 
-constexpr uint16_t FIFO_BUFFER_CAPACITY = 256;  //IMU samples every 5ms
-                                                //BLE transmits every 15-30ms
-                                                //margin of 2 sec per trick
+#ifndef FIFO_BUFFER_CAPACITY
+#define FIFO_BUFFER_CAPACITY 128    //IMU samples every 5ms
+#endif                              //BLE transmits every 15-30ms
+                                    //margin of 2 sec per trick
 
 
 //BLE parameters (hopefully)
@@ -41,9 +66,10 @@ constexpr uint8_t BLE_SAMPLES_PER_PACKET = 5;
 constexpr uint8_t BLE_MAX_PAYLOAD_SIZE = BLE_SAMPLES_PER_PACKET * sizeof(IMUSample);   //MTU max size = 247 bytes
 
 
-//battery monitoring (from xia datasheet)
-constexpr uint8_t PIN_READ_BAT_EN = P0_14;
-constexpr uint8_t PIN_READ_BAT_ADC = P0_31;
-constexpr float BAT_MIN_VOLTAGE = 3.3f;
+//battery monitoring
+#ifndef BAT_MIN_VOLTAGE
+#define BAT_MIN_VOLTAGE 3.3f
+#endif
 
-constexpr uint8_t PIN_RED_LED = LED_RED;
+
+#endif

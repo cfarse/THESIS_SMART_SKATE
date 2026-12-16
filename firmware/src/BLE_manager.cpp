@@ -25,7 +25,7 @@ namespace BLEManager {
             return false;
         }
 
-        BLE.setMTU(247);
+        //BLE.setMTU(247);
         
         BLE.setLocalName(DEVICE_NAME);
         BLE.setDeviceName(DEVICE_NAME);
@@ -93,14 +93,14 @@ namespace BLEManager {
 
 
     void startAdvertising() {
-        if (!BLE.advertising()) {
+        if (!BLE.advertise()) {
             BLE.advertise();
         }
     }
 
 
     void stopAdvertising() {
-        if (BLE.advertising()) {
+        if (BLE.advertise()) {
             BLE.stopAdvertise();
         }
     }

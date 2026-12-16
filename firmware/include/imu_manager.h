@@ -5,13 +5,6 @@
 #include "config.h"
 
 
-struct IMUSample {
-    uint32_t timestamp; //in milliseconds
-    float ax, ay, az;
-    float gx, gy, gz;
-};
-
-
 namespace IMUManager {
         //initialization of IMU at 200 Hz
         bool init();

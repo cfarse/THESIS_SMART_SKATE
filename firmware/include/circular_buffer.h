@@ -3,8 +3,9 @@
 
 
 #include "config.h"
-#include "imu_manager.h"
-#include <Arduino.h>
+#include <atomic>
+#include <cstdint>
+#include <cstddef>
 
 
 namespace CircularBuffer {

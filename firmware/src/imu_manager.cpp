@@ -5,7 +5,15 @@
 
 #define PIN_IMU_PWR PIN_LSM6DS3TR_C_POWER
 
-static LSM6DS3 imuSensor(I2C_MODE, 0x6A);   //from xiao datasheet
+#define LSM6DS3_I2C_ADDR 0x6A
+#define WHO_AM_I 0x0F
+#define REG_CTRL3_C 0x12
+#define REG_OUTX_L_G 0x22
+
+// +/-16g range: 0.488 mg/LSB → 0.000488 g/LSB 
+// +/-2000 dps range: 70 mdps/LSB → 0.07 dps/LSB 
+static constexpr float ACCEL_SENSITIVITY_16G = 0.000488f; 
+static constexpr float GYRO_SENSITIVITY_2000DPS = 0.07f;
 
 static volatile bool s_dataReadyFlag = false;
 static volatile bool s_interruptEnabled = false;
@@ -17,16 +25,33 @@ namespace IMUManager {
     bool init() {
         pinMode(PIN_IMU_PWR, OUTPUT);
         digitalWrite(PIN_IMU_PWR, HIGH);
-        delay(10);
+        delay(50);
 
         pinMode(IMU_INTERRUPT_PIN, INPUT);
 
-        if (imuSensor.begin() != 0) {
-            return false;
-        }
+        Wire.begin();
 
-        imuSensor.writeRegister(LSM6DS3_ACC_GYRO_CTRL1_XL, 0x84);   // 200 Hz, +-16g
-        imuSensor.writeRegister(LSM6DS3_ACC_GYRO_CTRL2_G, 0x8C);    // 200 Hz, +-2000°/s
+        Wire.beginTransmission(LSM6DS3_I2C_ADDR);
+        Wire.write(WHO_AM_I);
+        if (Wire.endTransmission() != 0) return false;
+
+        Wire.requestFrom(LSM6DS3_I2C_ADDR, 1);
+        if (!Wire.available() || Wire.read() != 0x69) return false;
+
+        Wire.beginTransmission(LSM6DS3_I2C_ADDR);
+        Wire.write(LSM6DS3_ACC_GYRO_CTRL1_XL);
+        Wire.write(0x54);
+        Wire.endTransmission();
+
+        Wire.beginTransmission(LSM6DS3_I2C_ADDR);
+        Wire.write(LSM6DS3_ACC_GYRO_CTRL2_G);
+        Wire.write(0x5C);
+        Wire.endTransmission();
+
+        Wire.beginTransmission(LSM6DS3_I2C_ADDR);
+        Wire.write(REG_CTRL3_C);
+        Wire.write(0x04);
+        Wire.endTransmission();
 
         return true;
     }
@@ -68,13 +93,25 @@ namespace IMUManager {
     bool readSample(IMUSample &sample) {
         sample.timestamp = millis();
 
-        sample.ax = imuSensor.readFloatAccelX();
-        sample.ay = imuSensor.readFloatAccelY();
-        sample.az = imuSensor.readFloatAccelZ();
+        Wire.beginTransmission(LSM6DS3_I2C_ADDR);
+        Wire.write(REG_OUTX_L_G);
+        if (Wire.endTransmission() != 0) return false;
 
-        sample.gx = imuSensor.readFloatGyroX();
-        sample.gy = imuSensor.readFloatGyroY();
-        sample.gz = imuSensor.readFloatGyroZ();
+        if (Wire.requestFrom(LSM6DS3_I2C_ADDR, 12) != 12) return false;
+
+        int16_t raw_gx = (int16_t)(Wire.read() | (Wire.read() << 8));
+        int16_t raw_gy = (int16_t)(Wire.read() | (Wire.read() << 8));
+        int16_t raw_gz = (int16_t)(Wire.read() | (Wire.read() << 8));
+        int16_t raw_ax = (int16_t)(Wire.read() | (Wire.read() << 8));
+        int16_t raw_ay = (int16_t)(Wire.read() | (Wire.read() << 8));
+        int16_t raw_az = (int16_t)(Wire.read() | (Wire.read() << 8));
+
+        sample.gx = raw_gx * GYRO_SENSITIVITY_2000DPS;
+        sample.gy = raw_gy * GYRO_SENSITIVITY_2000DPS;
+        sample.gz = raw_gz * GYRO_SENSITIVITY_2000DPS;
+        sample.ax = raw_ax * ACCEL_SENSITIVITY_16G;
+        sample.ay = raw_ay * ACCEL_SENSITIVITY_16G;
+        sample.az = raw_az * ACCEL_SENSITIVITY_16G;
 
         return true;
     }

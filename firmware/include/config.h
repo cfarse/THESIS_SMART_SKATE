@@ -26,7 +26,7 @@
 
 
 #define DEVICE_NAME "SmartSkate_IMU"    //to recognize the hardware during Bluetooth connection
-#define FIRMWARE_VERSION "1.2.1"
+#define FIRMWARE_VERSION "1.3.0"
 #define SERIAL_BAUD_RATE 115200
 
 

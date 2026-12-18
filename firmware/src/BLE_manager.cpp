@@ -7,9 +7,10 @@ static BLECharacteristic dataCharacteristic(
     BLE_CHAR_IMU_DATA_UUID,
     BLERead | BLENotify,
     BLE_MAX_PAYLOAD_SIZE,
-    true
+    true    //= fixed length byte buffer
 );
 
+// 0x00 = stop, 0x01 = start
 static BLEByteCharacteristic controlCharacteristic(
     BLE_CHAR_COMMAND_UUID,
     BLERead | BLEWrite
@@ -24,9 +25,9 @@ namespace BLEManager {
         if (!BLE.begin()) {
             return false;
         }
-
-        //BLE.setMTU(247);
         
+        //BLE.setMTU(196)
+
         BLE.setLocalName(DEVICE_NAME);
         BLE.setDeviceName(DEVICE_NAME);
         BLE.setAdvertisedService(imuService);
@@ -45,6 +46,11 @@ namespace BLEManager {
 
     void poll() {
         BLE.poll();
+
+        if (!isConnected()) {
+            s_isStreaming = false;
+            return;
+        }
 
         if (controlCharacteristic.written()) {
             uint8_t cmd = controlCharacteristic.value();
@@ -84,23 +90,24 @@ namespace BLEManager {
             return false;
         }
 
-        memcpy(s_packetBuffer, samples, poppedCount * sizeof(IMUSample));   //pack raw samples structs into binary payload buffer
+        size_t bytesToCopy = poppedCount * sizeof(IMUSample);
+        memcpy(s_packetBuffer, samples, bytesToCopy);   //pack raw samples structs into binary payload buffer
 
-        bool success = dataCharacteristic.writeValue(s_packetBuffer, poppedCount * sizeof(IMUSample));
+        bool success = dataCharacteristic.writeValue(s_packetBuffer, bytesToCopy);
 
         return success; 
     }
 
 
     void startAdvertising() {
-        if (!BLE.advertise()) {
+        if (!BLE.advertising()) {
             BLE.advertise();
         }
     }
 
 
     void stopAdvertising() {
-        if (BLE.advertise()) {
+        if (BLE.advertising()) {
             BLE.stopAdvertise();
         }
     }

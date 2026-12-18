@@ -26,7 +26,7 @@
 
 
 #define DEVICE_NAME "SmartSkate_IMU"    //to recognize the hardware during Bluetooth connection
-#define FIRMWARE_VERSION "1.3.0"
+#define FIRMWARE_VERSION "1.3.5"
 #define SERIAL_BAUD_RATE 115200
 
 
@@ -51,10 +51,9 @@ constexpr float WINDOW_OVERLAP_PERCENTAGE = 5.0f;   // 50%
 constexpr uint16_t SAMPLE_PER_WINDOW = (uint16_t)(IMU_SAMPLE_RATE * WINDOW_DURATION);   // 200 samples
 
 
-#ifndef FIFO_BUFFER_CAPACITY
-#define FIFO_BUFFER_CAPACITY 128    //IMU samples every 5ms
-#endif                              //BLE transmits every 15-30ms
-                                    //margin of 2 sec per trick
+#define FIFO_BUFFER_CAPACITY 256    //IMU samples every 5ms
+                                    //BLE transmits every 15-30ms
+                                    //margin of 1.28 sec per trick
 
 
 //BLE parameters (hopefully)
@@ -62,13 +61,13 @@ constexpr uint16_t SAMPLE_PER_WINDOW = (uint16_t)(IMU_SAMPLE_RATE * WINDOW_DURAT
 #define BLE_CHAR_IMU_DATA_UUID "19B10001-E8F2-537E-4F6C-D104768A1214"   //notify (without requiring host polling)
 #define BLE_CHAR_COMMAND_UUID "19B10002-E8F2-537E-4F6C-D104768A1214"    //write (to receive directives from host)
 
-constexpr uint8_t BLE_SAMPLES_PER_PACKET = 5;
-constexpr uint8_t BLE_MAX_PAYLOAD_SIZE = BLE_SAMPLES_PER_PACKET * sizeof(IMUSample);   //MTU max size = 247 bytes
+constexpr uint8_t BLE_SAMPLES_PER_PACKET = 7;
+constexpr uint8_t BLE_MAX_PAYLOAD_SIZE = BLE_SAMPLES_PER_PACKET * sizeof(IMUSample);   //MTU max size = 196 bytes
 
 
 //battery monitoring
 #ifndef BAT_MIN_VOLTAGE
-#define BAT_MIN_VOLTAGE 3.3f
+#define BAT_MIN_VOLTAGE 3.4f
 #endif
 
 

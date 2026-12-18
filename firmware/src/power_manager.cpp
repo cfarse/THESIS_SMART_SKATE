@@ -1,5 +1,6 @@
 #include "power_manager.h"
 #include <nrf.h>
+#include <nrf_gpio.h>
 
 
 static uint32_t s_lastActivityTime = 0;
@@ -31,7 +32,7 @@ namespace PowerManager {
 
     float getBatteryVoltage() {
         digitalWrite(PIN_READ_BAT_EN, LOW);
-        delay(1);
+        delay(1);   //for stabilizing analog circuit
 
         analogReadResolution(12);   //12-bit ADC value
 
@@ -56,22 +57,27 @@ namespace PowerManager {
 
         float percentage = ((voltage - 3.3f) / (4.2f - 3.3f)) * 100.0f;
 
-        return (uint8_t) percentage;
+        return (uint8_t) constrain(percentage, 0.0f, 100.0f);
     }
 
 
     void enterSystemOff() {
         digitalWrite(PIN_RED_LED, HIGH);
 
+        uint32_t nrfGpioPin = g_ADigitalPinMap[IMU_INTERRUPT_PIN];
+
         nrf_gpio_cfg_sense_input(
-            IMU_INTERRUPT_PIN,
+            nrfGpioPin,
             NRF_GPIO_PIN_PULLDOWN,
             NRF_GPIO_PIN_SENSE_HIGH
         );
 
+        __DSB();
         NRF_POWER->SYSTEMOFF = 1;
 
-        while(1);
+        while(1) {
+            __WFE();
+        }
     }
 
 

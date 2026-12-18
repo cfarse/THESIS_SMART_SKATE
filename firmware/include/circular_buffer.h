@@ -3,8 +3,6 @@
 
 
 #include "config.h"
-#include <atomic>
-#include <cstdint>
 #include <cstddef>
 
 

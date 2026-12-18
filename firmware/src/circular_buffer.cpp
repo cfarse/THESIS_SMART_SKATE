@@ -2,6 +2,10 @@
 #include <atomic>
 
 
+static_assert((FIFO_BUFFER_CAPACITY & (FIFO_BUFFER_CAPACITY - 1)) == 0,
+                "Compilation error: FIFO_BUFFER_CAPACITY must be a power of 2!!!");
+
+
 static IMUSample s_buffer[FIFO_BUFFER_CAPACITY];
 
 static std::atomic<size_t> s_head{0};
@@ -33,11 +37,10 @@ namespace CircularBuffer {
 
 
     bool pop(IMUSample &sample) {
-        if (isEmpty()) {
-            return false;
-        }
-
         size_t currentTail = s_tail.load(std::memory_order_relaxed);
+        size_t currentHead = s_head.load(std::memory_order_acquire);
+
+        if (currentHead == currentTail) return false;        
 
         sample = s_buffer[currentTail];
         size_t nextTail = (currentTail + 1) & BUFFER_MASK;
@@ -50,10 +53,7 @@ namespace CircularBuffer {
 
     size_t popBatch(IMUSample* dest, size_t maxSamples) {
         size_t count = 0;
-        while(count < maxSamples && !isEmpty()) {
-            pop(dest[count]);
-            count++;
-        }
+        while(count < maxSamples && pop(dest[count])) count++;
 
         return count;
     }
@@ -63,11 +63,7 @@ namespace CircularBuffer {
         size_t head = s_head.load(std::memory_order_acquire);
         size_t tail = s_tail.load(std::memory_order_acquire);
 
-        if (head >= tail) {
-            return head - tail;        
-        }
-
-        return FIFO_BUFFER_CAPACITY - (tail - head);
+        return (head - tail) & BUFFER_MASK;
     }
 
 

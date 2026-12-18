@@ -6,7 +6,7 @@
 #include <Arduino.h>
 
 
-#define INACTIVITY_TIMEOUT 60000    //60s
+#define INACTIVITY_TIMEOUT 300000UL // 5min
 
 
 namespace PowerManager {

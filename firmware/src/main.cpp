@@ -10,8 +10,7 @@
 enum class State {
     INIT,
     IDLE,
-    RECORDING,
-    STREAMING,
+    RECORDING_AND_STREAMING,
     LOW_POWER,
     ERROR_STATE
 };
@@ -19,12 +18,50 @@ enum class State {
 static State currentState = State::INIT;
 
 
+void changeState(State newState) {
+    if (newState != currentState) {
+        currentState = newState;
+        Serial.print("STATE CHANGE ----> ");
+        switch (currentState) {
+            case State::IDLE : Serial.println("IDLE"); break;
+            case State::RECORDING_AND_STREAMING : Serial.println("RECORDING AND STREAMING"); break;
+            case State::LOW_POWER : Serial.println("LOW POWER"); break;
+            case State::ERROR_STATE : Serial.println("ERROR STATE"); break;
+            case State::INIT : Serial.println("INIT"); break;
+        }
+    }
+}
+
+
 void setup() {
     Serial.begin(115200);
 
-    bool success = PowerManager::init() && BLEManager::init() && CircularBuffer::init() && IMUManager::init();
+    while (!Serial && millis() < 3000);
+    Serial.println("\n=========================================="); 
+    Serial.println(" SMART SKATE MCU FIRMWARE BOOTING "); 
+    Serial.println("==========================================");
 
-    currentState = success ? State::IDLE : State::ERROR_STATE;
+    bool p_ok = PowerManager::init();
+    Serial.print("1 power manager init:    "); Serial.println(p_ok ? "SUCCEDED" : "FAILED");
+
+    bool b_ok = BLEManager::init();
+    Serial.print("2 BLE manager init:    "); Serial.println(b_ok ? "SUCCEDED" : "FAILED");
+
+    bool c_ok = CircularBuffer::init();
+    Serial.print("3 circular buffer init:    "); Serial.println(c_ok ? "SUCCEDED" : "FAILED");
+
+    bool i_ok = IMUManager::init();
+    Serial.print("4 IMU manager init:    "); Serial.println(i_ok ? "SUCCEDED" : "FAILED");
+
+    bool success = p_ok && b_ok && c_ok && i_ok;
+
+    if (success) {
+        Serial.println("All init function succeded");
+        changeState(State::IDLE);
+    } else {
+        Serial.println("ERROR: one or more init function failed");
+        changeState(State::ERROR_STATE);
+    }
 }
 
 void loop() {
@@ -33,42 +70,40 @@ void loop() {
     switch(currentState) {
         case State::IDLE :
             if (BLEManager::isStreamingRequested()) {
+                CircularBuffer::clear();
                 IMUManager::enableInterrupts();
                 PowerManager::resetInactivityTimer();
-                currentState = State::RECORDING;
+                changeState(State::RECORDING_AND_STREAMING);
             } else if (PowerManager::checkInactivityTimeout()) {
-                currentState = State::LOW_POWER;
+                changeState(State::LOW_POWER);
+            } else {
+                delay(2);   //for energy saving purposes
             }
             break;
         
         
-        case State::RECORDING :
+        case State::RECORDING_AND_STREAMING :
             PowerManager::resetInactivityTimer();
+
+            if (!BLEManager::isConnected() || !BLEManager::isStreamingRequested()) {
+                IMUManager::disableInterrupts();
+                changeState(State::IDLE);
+                break;
+            } 
+
+            if (IMUManager::isDataReady()) {
+                IMUSample sample;
+                IMUManager::readSample(sample);
+            }
 
             if (CircularBuffer::isThresholdReached(BLE_SAMPLES_PER_PACKET)) {
-                currentState = State::STREAMING;
-            } else if (!BLEManager::isConnected()) {
-                IMUManager::disableInterrupts();
-                currentState = State::IDLE;
-            }
-            break;
-
-
-        case State::STREAMING :
-            PowerManager::resetInactivityTimer();
-
-            if (BLEManager::flushBufferToGATT()) {
-                if (!CircularBuffer::isThresholdReached(BLE_SAMPLES_PER_PACKET)) {
-                    currentState = State::RECORDING;
-                }
-            } else if (!BLEManager::isConnected()) {
-                IMUManager::disableInterrupts();
-                currentState = State::IDLE;
+                BLEManager::flushBufferToGATT();
             }
             break;
 
 
         case State::LOW_POWER :
+            Serial.println("Inactivity timeout, entering system OFF mode");
             IMUManager::prepareForSleep();
             BLEManager::stopAdvertising();
             PowerManager::enterSystemOff();
@@ -76,6 +111,7 @@ void loop() {
 
 
         case State::ERROR_STATE :
+            Serial.println("ERROR: system in fault condition");
             PowerManager::handleSystemFault();
             break;
 

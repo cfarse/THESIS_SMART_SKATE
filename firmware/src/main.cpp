@@ -36,7 +36,7 @@ void changeState(State newState) {
 void setup() {
     Serial.begin(115200);
 
-    while (!Serial && millis() < 3000);
+    while (!Serial && millis() < 4000);
     Serial.println("\n=========================================="); 
     Serial.println(" SMART SKATE MCU FIRMWARE BOOTING "); 
     Serial.println("==========================================");
@@ -51,8 +51,19 @@ void setup() {
     Serial.print("3 circular buffer init:    "); Serial.println(c_ok ? "SUCCEDED" : "FAILED");
 
     bool i_ok = IMUManager::init();
-    Serial.print("4 IMU manager init:    "); Serial.println(i_ok ? "SUCCEDED" : "FAILED");
+    Serial.print("4 IMU manager init:    "); Serial.println(i_ok ? "SUCCEDED" : "FAILED");/*
+    Serial.flush();
 
+    IMUSample dummySample;
+    IMUManager::readSample(dummySample);
+
+    Serial.print("battery voltage: ");
+    Serial.flush();
+    Serial.println(PowerManager::getBatteryVoltage());
+    Serial.print("bettery percentage: ");
+    Serial.println(PowerManager::getBatteryCapacity());
+    Serial.flush();
+*/
     bool success = p_ok && b_ok && c_ok && i_ok;
 
     if (success) {

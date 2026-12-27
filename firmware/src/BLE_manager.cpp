@@ -100,14 +100,14 @@ namespace BLEManager {
 
 
     void startAdvertising() {
-        if (!BLE.advertising()) {
+        if (!BLE.advertise()) {
             BLE.advertise();
         }
     }
 
 
     void stopAdvertising() {
-        if (BLE.advertising()) {
+        if (BLE.advertise()) {
             BLE.stopAdvertise();
         }
     }

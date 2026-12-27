@@ -1,12 +1,12 @@
 #include "imu_manager.h"
 #include "circular_buffer.h"
-//#include <LSM6DS3.h>
+#include <LSM6DS3.h>
 #include <Wire.h>
 
 
-#define PIN_IMU_PWR PIN_LSM6DS3TR_C_POWER
+#define LSM6DS3_I2C_ADDR_1 0x6A
+#define LSM6DS3_I2C_ADDR_2 0x6B
 
-#define LSM6DS3_I2C_ADDR 0x6A
 #define WHO_AM_I 0x0F
 #define REG_INT1_CTRL 0x0D  //interrupt mapping on INT1
 #define REG_CTRL1_XL 0x10   //accelerometer control
@@ -24,41 +24,161 @@ static volatile bool s_interruptEnabled = false;
 
 static void imu_isr_wrapper();
 
-
 namespace IMUManager {
+
+    
+    static uint8_t s_detectedI2cAddr = LSM6DS3_I2C_ADDR_1;
+
+    #ifndef PIN_SDA
+    #define PIN_SDA 4
+    #endif
+
+    #ifndef PIN_SCL
+    #define PIN_SCL 5
+    #endif
+
+    static void recoverI2cBus() {
+        pinMode(PIN_SDA, INPUT_PULLUP);
+        pinMode(PIN_SCL, INPUT_PULLUP);
+        delayMicroseconds(10);
+
+        if(digitalRead(PIN_SDA) == LOW) {
+            pinMode(PIN_SCL, OUTPUT);
+            for (int i = 0; i < 9; i++) {
+                digitalWrite(PIN_SCL, LOW);
+                delayMicroseconds(10);
+                digitalWrite(PIN_SCL, HIGH);
+                delayMicroseconds(10);
+            }
+        }
+
+        pinMode(PIN_SDA, OUTPUT);
+        digitalWrite(PIN_SDA, LOW);
+        delayMicroseconds(10);
+        digitalWrite(PIN_SCL, HIGH);
+        delayMicroseconds(10);
+        digitalWrite(PIN_SDA, HIGH);
+        delayMicroseconds(10);
+    }
+
     bool init() {
-        pinMode(PIN_IMU_PWR, OUTPUT);
-        digitalWrite(PIN_IMU_PWR, HIGH);
-        delay(50);
+        Serial.println("[IMU] entering IMUManager::init()...");
+        Serial.flush();
+
+    #ifdef PIN_LSM6DS3TR_C_POWER
+        pinMode(PIN_LSM6DS3TR_C_POWER, OUTPUT);
+        digitalWrite(PIN_LSM6DS3TR_C_POWER, HIGH);
+    #else
+        pinMode(32, OUTPUT);
+        digitalWrite(32, HIGH);
+    #endif
+        delay(150);
+
+        recoverI2cBus();
+
+        Wire.end();
+        Wire.begin();
+        //Wire.setClock(100000);  // 100 kHz (fast I2C)
+
+        #if defined(ARDUINO_ARCH_NRF52) && defined(Wire_h)
+        Wire.setWireTimeout(3000 /* us */, true /* reset_on_timeout */);
+        #endif
 
         pinMode(IMU_INTERRUPT_PIN, INPUT);
 
-        Wire.begin();
+        Serial.println("[IMU Diagnostic] Scanning I2C bus (0x01 to 0x7F)...");
+        Serial.flush();
 
-        Wire.beginTransmission(LSM6DS3_I2C_ADDR);
-        Wire.write(WHO_AM_I);
-        if (Wire.endTransmission() != 0) return false;
+        uint8_t devicesFound = 0;
+        for (uint8_t addr = 1; addr < 127; addr++) {
+            Wire.beginTransmission(addr);
+            if(Wire.endTransmission() == 0) {
+                Serial.print(" → Active device found at I2C address: 0x");
+                if (addr < 16) Serial.print("0");
+                Serial.println(addr, HEX);
+                Serial.flush();
+                devicesFound++;
+            }
+        }
 
-        Wire.requestFrom(LSM6DS3_I2C_ADDR, 1);
-        if (!Wire.available()) return false;
+        if (devicesFound == 0) {
+            Serial.println("[IMU ERROR] No devices responded on I2C bus. Check power pin connection.");
+            Serial.flush();
+            return false;
+        }
 
-        uint8_t chipID = Wire.read();
-        if (chipID != 0x69 && chipID != 0x6A) return false;
+        uint8_t addrsToTry[2] = {LSM6DS3_I2C_ADDR_1, LSM6DS3_I2C_ADDR_2};
+        bool sensorFound = false;
 
-        Wire.beginTransmission(LSM6DS3_I2C_ADDR);
+        for (uint8_t addr : addrsToTry) {
+            Wire.beginTransmission(addr);
+            Wire.write(WHO_AM_I);
+            if (Wire.endTransmission() == 0) {
+                Wire.requestFrom(addr, (uint8_t)1);
+                if (Wire.available()) {
+                    uint8_t chipId = Wire.read();
+                    Serial.print("[IMU debug] Checking I2C: 0x");
+                    Serial.print(addr, HEX);
+                    Serial.print(" → WHO_AM_I: 0x");
+                    Serial.println(chipId, HEX);
+                    Serial.flush();
+
+                    if (chipId == 0x6B || chipId == 0x6A) {
+                        s_detectedI2cAddr = addr;
+                        sensorFound = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (!sensorFound) {
+            Serial.println("[IMU ERROR] No LSM6DS3/LSM6DS3TR-C responding on 0x6A or 0x6B!");
+            Serial.flush();
+            return false;
+        }
+
+        Wire.beginTransmission(s_detectedI2cAddr);
+        Wire.write(REG_CTRL3_C);
+        Wire.write(0x01);
+        Wire.endTransmission();
+        delay(20);
+
+        Wire.beginTransmission(s_detectedI2cAddr);
         Wire.write(REG_CTRL1_XL);
         Wire.write(0x54);
-        if (Wire.endTransmission() != 0) return false;
+        if (Wire.endTransmission() != 0) {
+            Serial.println("[IMU ERROR] Failed to write CTRL1_XL");
+            return false;
+        }
 
-        Wire.beginTransmission(LSM6DS3_I2C_ADDR);
+        Wire.beginTransmission(s_detectedI2cAddr);
         Wire.write(REG_CTRL2_G);
         Wire.write(0x5C);
-        if (Wire.endTransmission() != 0) return false;
+        if (Wire.endTransmission() != 0) {
+            Serial.println("[IMU ERROR] Failed to write CTRL2_G");
+            return false;
+        }
 
-        Wire.beginTransmission(LSM6DS3_I2C_ADDR);
-        Wire.write(REG_INT1_CTRL);
+        Wire.beginTransmission(s_detectedI2cAddr);
+        Wire.write(REG_CTRL3_C);
         Wire.write(0x04);
-        if (Wire.endTransmission() != 0) return false;
+        if (Wire.endTransmission() != 0) {
+            Serial.println("[IMU ERROR] Failed to write CTRL3_C");
+            return false;
+        }
+
+        Wire.beginTransmission(s_detectedI2cAddr);
+        Wire.write(REG_INT1_CTRL);
+        Wire.write(0x01);
+        if (Wire.endTransmission() != 0) {
+            Serial.println("[IMU ERROR] Failed to write INT1_CTRL");
+            return false;
+        }
+
+        Serial.print("[IMU SUCCESS] Sensor ready at I2C address 0x");
+        Serial.println(s_detectedI2cAddr, HEX);
+        Serial.flush();
 
         return true;
     }
@@ -100,11 +220,11 @@ namespace IMUManager {
     bool readSample(IMUSample &sample) {
         sample.timestamp = millis();
 
-        Wire.beginTransmission(LSM6DS3_I2C_ADDR);
+        Wire.beginTransmission(s_detectedI2cAddr);
         Wire.write(REG_OUTX_L_G);
         if (Wire.endTransmission() != 0) return false;
 
-        if (Wire.requestFrom(LSM6DS3_I2C_ADDR, 12) != 12) return false;
+        if (Wire.requestFrom(s_detectedI2cAddr, 12) != 12) return false;
 
         uint8_t gx_l = Wire.read(); uint8_t gx_h = Wire.read();
         uint8_t gy_l = Wire.read(); uint8_t gy_h = Wire.read();
@@ -137,7 +257,12 @@ namespace IMUManager {
 
     void prepareForSleep() {
         disableInterrupts();
-        digitalWrite(PIN_IMU_PWR, LOW);
+    #ifdef PIN_LSM6DS3TR_C_POWER
+        digitalWrite(PIN_LSM6DS3TR_C_POWER, LOW);
+    #else
+        digitalWrite(34, LOW);
+        digitalWrite(40, LOW);
+    #endif
     }
 }
 

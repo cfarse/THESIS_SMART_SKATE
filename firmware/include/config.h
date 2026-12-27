@@ -9,8 +9,8 @@
     constexpr uint8_t IMU_INTERRUPT_PIN = P0_11;
 
     //battery monitoring (from xiao datasheet)
-    constexpr uint8_t PIN_READ_BAT_EN = P0_14;
-    constexpr uint8_t PIN_READ_BAT_ADC = P0_31;
+    #define PIN_READ_BAT_EN 14
+    #define PIN_READ_BAT_ADC 31
 
     constexpr uint8_t PIN_RED_LED = LED_RED;
 #else
@@ -26,7 +26,7 @@
 
 
 #define DEVICE_NAME "SmartSkate_IMU"    //to recognize the hardware during Bluetooth connection
-#define FIRMWARE_VERSION "1.3.5"
+#define FIRMWARE_VERSION "1.3.6"
 #define SERIAL_BAUD_RATE 115200
 
 

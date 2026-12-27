@@ -6,6 +6,8 @@
 
 
 namespace IMUManager {
+        static void recoverI2cBus();
+        
         //initialization of IMU at 200 Hz
         bool init();
 
